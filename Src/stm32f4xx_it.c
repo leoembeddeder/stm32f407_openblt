@@ -55,9 +55,11 @@
 /* USER CODE END 0 */
 
 /* External variables --------------------------------------------------------*/
+#if !defined(OPENBLT_BOOT_BUILD) && !defined(OPENBLT_PROG_BUILD)
 extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
 extern PCD_HandleTypeDef hpcd_USB_OTG_HS;
+#endif
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
@@ -200,6 +202,7 @@ void SysTick_Handler(void)
 /* please refer to the startup file (startup_stm32f4xx.s).                    */
 /******************************************************************************/
 
+#if !defined(OPENBLT_BOOT_BUILD) && !defined(OPENBLT_PROG_BUILD)
 /**
   * @brief This function handles USART1 global interrupt.
   */
@@ -241,6 +244,7 @@ void OTG_HS_IRQHandler(void)
 
   /* USER CODE END OTG_HS_IRQn 1 */
 }
+#endif
 
 /* USER CODE BEGIN 1 */
 

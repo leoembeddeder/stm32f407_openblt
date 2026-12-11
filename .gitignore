@@ -1,0 +1,20 @@
+# Keil MDK-ARM build artifacts
+MDK-ARM/openblt_boot/
+MDK-ARM/openblt_prog/
+MDK-ARM/stm32f407/
+MDK-ARM/DebugConfig/
+MDK-ARM/*.uvguix.*
+MDK-ARM/*.uvoptx.bak
+MDK-ARM/*.scvd
+MDK-ARM/*.dep
+MDK-ARM/*.lnp
+MDK-ARM/*.lst
+MDK-ARM/*.map
+*.o
+*.d
+*.crf
+*.axf
+*.build_log.htm
+*.bin
+*.hex
+*.srec
