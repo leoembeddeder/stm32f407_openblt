@@ -25,7 +25,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#if defined(OPENBLT_BOOT_BUILD)
+#include "boot.h"
+#endif
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -89,6 +91,14 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+#if defined(OPENBLT_BOOT_BUILD)
+  /* OpenBLT initializes CAN1, USART1, USART2, USB_OTG_HS, and TIM1 in polling mode */
+  BootInit();
+  while (1)
+  {
+    BootTask();
+  }
+#else
   MX_USB_OTG_HS_PCD_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();
@@ -107,6 +117,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
+#endif
 }
 
 /**
