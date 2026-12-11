@@ -92,13 +92,13 @@ void CanInit(void)
     if ((rxMsgId & 0x80000000U) == 0U)
     {
         rxFilterId   = rxMsgId << CAN_RI0R_STID_Pos;
-        rxFilterMask = CAN_RI0R_STID_Msk | CAN_RI0R_IDE;
+        rxFilterMask = CAN_RI0R_STID_Msk | CAN_RI0R_IDE | CAN_RI0R_RTR;
     }
     else
     {
         rxMsgId &= ~0x80000000U;
         rxFilterId   = (rxMsgId << CAN_RI0R_EXID_Pos) | CAN_RI0R_IDE;
-        rxFilterMask = CAN_RI0R_EXID_Msk | CAN_RI0R_IDE;
+        rxFilterMask = CAN_RI0R_EXID_Msk | CAN_RI0R_IDE | CAN_RI0R_RTR;
     }
 
 #if (BOOT_COM_CAN_CHANNEL_INDEX == 0)
@@ -140,11 +140,11 @@ void CanTransmitPacket(blt_int8u *data, blt_int8u len)
 
     if (HAL_CAN_AddTxMessage(&canHandle, &txMsgHeader, data, &txMsgMailbox) == HAL_OK)
     {
-        blt_int32u timeout = TimerGet() + CAN_MSG_TX_TIMEOUT_MS;
+        blt_int32u start_ms = TimerGet();
         while (HAL_CAN_IsTxMessagePending(&canHandle, txMsgMailbox) != 0U)
         {
             CopService();
-            if (TimerGet() > timeout)
+            if ((blt_int32u)(TimerGet() - start_ms) >= CAN_MSG_TX_TIMEOUT_MS)
             {
                 break;
             }
@@ -158,21 +158,27 @@ blt_bool CanReceivePacket(blt_int8u *data, blt_int8u *len)
     blt_bool result = BLT_FALSE;
     CAN_RxHeaderTypeDef rxMsgHeader;
 
-    if (HAL_CAN_GetRxMessage(&canHandle, CAN_RX_FIFO0, &rxMsgHeader, data) == HAL_OK)
+    if (HAL_CAN_GetRxFifoFillLevel(&canHandle, CAN_RX_FIFO0) > 0U)
     {
-        if ((rxMsgId & 0x80000000U) == 0U)
+        if (HAL_CAN_GetRxMessage(&canHandle, CAN_RX_FIFO0, &rxMsgHeader, data) == HAL_OK)
         {
-            if ((rxMsgHeader.StdId == rxMsgId) && (rxMsgHeader.IDE == CAN_ID_STD))
+            if (rxMsgHeader.RTR == CAN_RTR_DATA)
             {
-                result = BLT_TRUE;
-            }
-        }
-        else
-        {
-            rxMsgId &= ~0x80000000U;
-            if ((rxMsgHeader.ExtId == rxMsgId) && (rxMsgHeader.IDE == CAN_ID_EXT))
-            {
-                result = BLT_TRUE;
+                if ((rxMsgId & 0x80000000U) == 0U)
+                {
+                    if ((rxMsgHeader.StdId == rxMsgId) && (rxMsgHeader.IDE == CAN_ID_STD))
+                    {
+                        result = BLT_TRUE;
+                    }
+                }
+                else
+                {
+                    rxMsgId &= ~0x80000000U;
+                    if ((rxMsgHeader.ExtId == rxMsgId) && (rxMsgHeader.IDE == CAN_ID_EXT))
+                    {
+                        result = BLT_TRUE;
+                    }
+                }
             }
         }
     }

@@ -7,6 +7,7 @@
 #if (BOOT_CPU_USER_PROGRAM_START_HOOK > 0)
 extern blt_bool CpuUserProgramStartHook(void);
 #endif
+extern void CpuJumpToUserProgram(blt_int32u msp, blt_int32u reset_handler);
 
 void CpuInit(void)
 {
@@ -15,7 +16,9 @@ void CpuInit(void)
 
 void CpuStartUserProgram(void)
 {
-    void (*pProgResetHandler)(void);
+    blt_int32u vec_base;
+    blt_int32u prog_sp;
+    blt_int32u prog_reset;
 
     if (NvmVerifyChecksum() == BLT_FALSE)
     {
@@ -49,16 +52,42 @@ void CpuStartUserProgram(void)
     EventsProcess(EVENT_ID_ON_EXIT, BLT_NULL);
 #endif
 
-    HAL_DeInit();
+    /* Return SYSCLK to 16 MHz HSI while TIM1 still provides HAL_GetTick() timeouts. */
+    (void)HAL_RCC_DeInit();
+    /* Stop TIM1 and SysTick after HAL_RCC_DeInit() (which re-initializes SysTick). */
     TimerReset();
-    SCB->VTOR = CPU_USER_PROGRAM_VECTABLE_OFFSET & (blt_int32u)0x1FFFFF80U;
+    /* Hardware-reset peripherals and invoke HAL_MspDeInit(). */
+    (void)HAL_DeInit();
+
+    /* Restore default 0 wait-state flash latency at 16 MHz HSI and flush ART caches. */
+    __HAL_FLASH_SET_LATENCY(FLASH_LATENCY_0);
+    if (READ_BIT(FLASH->ACR, FLASH_ACR_ICEN) != 0U)
+    {
+        __HAL_FLASH_INSTRUCTION_CACHE_DISABLE();
+        __HAL_FLASH_INSTRUCTION_CACHE_RESET();
+        __HAL_FLASH_INSTRUCTION_CACHE_ENABLE();
+    }
+    if (READ_BIT(FLASH->ACR, FLASH_ACR_DCEN) != 0U)
+    {
+        __HAL_FLASH_DATA_CACHE_DISABLE();
+        __HAL_FLASH_DATA_CACHE_RESET();
+        __HAL_FLASH_DATA_CACHE_ENABLE();
+    }
+
+    for (uint32_t i = 0U; i < 8U; i++)
+    {
+        NVIC->ICER[i] = 0xFFFFFFFFU;
+        NVIC->ICPR[i] = 0xFFFFFFFFU;
+    }
+
+    vec_base = CPU_USER_PROGRAM_VECTABLE_OFFSET;
+    SCB->VTOR = vec_base & (blt_int32u)0x1FFFFF80U;
     __DSB();
     __ISB();
 
-    __set_MSP(*((uint32_t *)CPU_USER_PROGRAM_VECTABLE_OFFSET));
-    pProgResetHandler = (void (*)(void))(*((blt_addr *)CPU_USER_PROGRAM_STARTADDR_PTR));
-    CpuIrqEnable();
-    pProgResetHandler();
+    prog_sp = *((const volatile blt_int32u *)vec_base);
+    prog_reset = *((const volatile blt_int32u *)(vec_base + 4U));
+    CpuJumpToUserProgram(prog_sp, prog_reset);
 
 #if (BOOT_COM_DEFERRED_INIT_ENABLE > 0) && (BOOT_COM_ENABLE > 0)
     ComDeferredInit();

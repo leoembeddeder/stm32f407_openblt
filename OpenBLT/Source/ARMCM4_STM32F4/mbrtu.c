@@ -68,6 +68,7 @@ void MbRtuInit(void)
 
     /* Polling mode only: ensure NVIC UART IRQ remains disabled. */
     HAL_NVIC_DisableIRQ(MBRTU_USART_IRQn);
+    HAL_NVIC_ClearPendingIRQ(MBRTU_USART_IRQn);
 
     MbRtuDriverOutputControlHook(BLT_FALSE);
 
@@ -197,15 +198,27 @@ static blt_bool MbRtuReceiveByte(blt_int8u *data)
 
 static void MbRtuTransmitByte(blt_int8u data, blt_bool end_of_packet)
 {
-    blt_int32u timeout = TimerGet() + MBRTU_BYTE_TX_TIMEOUT_MS;
+    blt_int32u start_ms = TimerGet();
+
+    /* Ensure TXE is ready (and SR read precedes DR write to clear TC). */
+    while (__HAL_UART_GET_FLAG(&mbrtuUartHandle, UART_FLAG_TXE) == RESET)
+    {
+        CopService();
+        if ((blt_int32u)(TimerGet() - start_ms) >= MBRTU_BYTE_TX_TIMEOUT_MS)
+        {
+            break;
+        }
+    }
+
     mbrtuUartHandle.Instance->DR = data;
+    start_ms = TimerGet();
 
     if (end_of_packet == BLT_FALSE)
     {
         while (__HAL_UART_GET_FLAG(&mbrtuUartHandle, UART_FLAG_TXE) == RESET)
         {
             CopService();
-            if (TimerGet() > timeout)
+            if ((blt_int32u)(TimerGet() - start_ms) >= MBRTU_BYTE_TX_TIMEOUT_MS)
             {
                 break;
             }
@@ -216,7 +229,7 @@ static void MbRtuTransmitByte(blt_int8u data, blt_bool end_of_packet)
         while (__HAL_UART_GET_FLAG(&mbrtuUartHandle, UART_FLAG_TC) == RESET)
         {
             CopService();
-            if (TimerGet() > timeout)
+            if ((blt_int32u)(TimerGet() - start_ms) >= MBRTU_BYTE_TX_TIMEOUT_MS)
             {
                 break;
             }

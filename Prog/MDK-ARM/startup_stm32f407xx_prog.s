@@ -54,8 +54,7 @@ __heap_limit
 ; Vector Table Mapped to Address 0 at Reset
                 AREA    RESET, DATA, READONLY
                 EXPORT  __Vectors
-                EXPORT                  DCD     0x55AA11EE                        ; OpenBLT checksum slot (0x188)
-__Vectors_End
+                EXPORT  __Vectors_End
                 EXPORT  __Vectors_Size
 
 __Vectors       DCD     __initial_sp               ; Top of Stack
@@ -158,7 +157,7 @@ __Vectors       DCD     __initial_sp               ; Top of Stack
                 DCD     0                                 ; Reserved				                              
                 DCD     HASH_RNG_IRQHandler               ; Hash and Rng
                 DCD     FPU_IRQHandler                    ; FPU
-                
+                DCD     0x55AA11EE                        ; OpenBLT checksum slot (0x188)
                                          
 __Vectors_End
 

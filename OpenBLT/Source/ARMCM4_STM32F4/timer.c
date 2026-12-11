@@ -8,6 +8,7 @@
 static TIM_HandleTypeDef timerTimHandle;
 static blt_int32u millisecond_counter = 0U;
 static blt_int16u free_running_counter_last = 0U;
+static blt_bool   timer_initialized = BLT_FALSE;
 
 void TimerInit(void)
 {
@@ -30,10 +31,12 @@ void TimerInit(void)
 
     millisecond_counter = 0U;
     free_running_counter_last = (blt_int16u)__HAL_TIM_GET_COUNTER(&timerTimHandle);
+    timer_initialized = BLT_TRUE;
 }
 
 void TimerReset(void)
 {
+    timer_initialized = BLT_FALSE;
     (void)HAL_TIM_Base_Stop(&timerTimHandle);
     (void)HAL_TIM_Base_DeInit(&timerTimHandle);
     __HAL_RCC_TIM1_FORCE_RESET();
@@ -48,8 +51,16 @@ void TimerReset(void)
 
 void TimerUpdate(void)
 {
-    blt_int16u now_cnt = (blt_int16u)__HAL_TIM_GET_COUNTER(&timerTimHandle);
-    blt_int16u delta   = (blt_int16u)(now_cnt - free_running_counter_last);
+    blt_int16u now_cnt;
+    blt_int16u delta;
+
+    if (timer_initialized == BLT_FALSE)
+    {
+        return;
+    }
+
+    now_cnt = (blt_int16u)__HAL_TIM_GET_COUNTER(&timerTimHandle);
+    delta   = (blt_int16u)(now_cnt - free_running_counter_last);
 
     if (delta >= (blt_int16u)TIMER_COUNTS_PER_MS)
     {
@@ -68,5 +79,5 @@ blt_int32u TimerGet(void)
 
 uint32_t HAL_GetTick(void)
 {
-    return TimerGet();
+    return (timer_initialized == BLT_TRUE) ? TimerGet() : uwTick;
 }

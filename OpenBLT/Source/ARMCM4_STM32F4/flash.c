@@ -636,6 +636,8 @@ static blt_bool FlashWriteBlock(tFlashBlockInfo *block)
   blt_int32u prog_data;
   blt_int32u word_cnt;
   blt_bool   result = BLT_TRUE;
+  blt_bool   dcache_was_en;
+  blt_bool   icache_was_en;
 
 #if (BOOT_FLASH_CRYPTO_HOOKS_ENABLE > 0)
   #if (BOOT_NVM_CHECKSUM_HOOKS_ENABLE == 0)
@@ -668,6 +670,19 @@ static blt_bool FlashWriteBlock(tFlashBlockInfo *block)
   
   /* unlock the flash peripheral to enable the flash control register access. */
   HAL_FLASH_Unlock();
+  /* clear any sticky flash status flags before programming. */
+  __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                         FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
+
+  /* disable ART data cache while programming so readback verify hits physical flash
+   * rather than stale 0xFFFFFFFF lines cached during FlashInitBlock().
+   */
+  dcache_was_en = (READ_BIT(FLASH->ACR, FLASH_ACR_DCEN) != 0U) ? BLT_TRUE : BLT_FALSE;
+  icache_was_en = (READ_BIT(FLASH->ACR, FLASH_ACR_ICEN) != 0U) ? BLT_TRUE : BLT_FALSE;
+  if (dcache_was_en == BLT_TRUE)
+  {
+    __HAL_FLASH_DATA_CACHE_DISABLE();
+  }
 
   /* program all words in the block one by one */
   for (word_cnt=0; word_cnt<(FLASH_WRITE_BLOCK_SIZE/sizeof(blt_int32u)); word_cnt++)
@@ -692,6 +707,19 @@ static blt_bool FlashWriteBlock(tFlashBlockInfo *block)
 
   /* lock the flash peripheral to disable the flash control register access. */
   HAL_FLASH_Lock();
+
+  /* flush and restore ART caches for consistent execution and subsequent reads. */
+  if (dcache_was_en == BLT_TRUE)
+  {
+    __HAL_FLASH_DATA_CACHE_RESET();
+    __HAL_FLASH_DATA_CACHE_ENABLE();
+  }
+  if (icache_was_en == BLT_TRUE)
+  {
+    __HAL_FLASH_INSTRUCTION_CACHE_DISABLE();
+    __HAL_FLASH_INSTRUCTION_CACHE_RESET();
+    __HAL_FLASH_INSTRUCTION_CACHE_ENABLE();
+  }
 
   /* Give the result back to the caller. */
   return result;
@@ -733,6 +761,9 @@ static blt_bool FlashEraseSectors(blt_int8u first_sector, blt_int8u last_sector)
 
     /* unlock the flash array */
     HAL_FLASH_Unlock();
+    /* clear any sticky flash status flags before erasing. */
+    __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+                           FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
 
     /* erase all sectors one by one */
     for (sectorIdx=first_sector; sectorIdx<= last_sector; sectorIdx++)

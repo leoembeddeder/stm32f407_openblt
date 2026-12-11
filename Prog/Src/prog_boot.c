@@ -52,7 +52,7 @@ static void prog_can_init(void)
     (void)HAL_CAN_Init(&s_can1Handle);
 
     uint32_t id_reg   = PROG_CAN_RX_MSG_ID << CAN_RI0R_STID_Pos;
-    uint32_t mask_reg = CAN_RI0R_STID_Msk | CAN_RI0R_IDE;
+    uint32_t mask_reg = CAN_RI0R_STID_Msk | CAN_RI0R_IDE | CAN_RI0R_RTR;
     filter.FilterBank           = 0U;
     filter.FilterMode           = CAN_FILTERMODE_IDMASK;
     filter.FilterScale          = CAN_FILTERSCALE_32BIT;
@@ -80,6 +80,7 @@ static void prog_uarts_init(void)
     s_usart1Handle.Init.OverSampling = UART_OVERSAMPLING_16;
     (void)HAL_UART_Init(&s_usart1Handle);
     HAL_NVIC_DisableIRQ(USART1_IRQn);
+    HAL_NVIC_ClearPendingIRQ(USART1_IRQn);
 
     /* USART2 + PG6: XCP on Modbus RTU RS485 (57600 8E1) */
     HAL_GPIO_WritePin(RS485_RE_GPIO_Port, RS485_RE_Pin, GPIO_PIN_RESET);
@@ -93,6 +94,7 @@ static void prog_uarts_init(void)
     s_usart2Handle.Init.OverSampling = UART_OVERSAMPLING_16;
     (void)HAL_UART_Init(&s_usart2Handle);
     HAL_NVIC_DisableIRQ(USART2_IRQn);
+    HAL_NVIC_ClearPendingIRQ(USART2_IRQn);
 }
 
 static void prog_can_poll_activate(void)
@@ -100,12 +102,16 @@ static void prog_can_poll_activate(void)
     CAN_RxHeaderTypeDef hdr;
     uint8_t data[8];
 
-    if (HAL_CAN_GetRxMessage(&s_can1Handle, CAN_RX_FIFO0, &hdr, data) == HAL_OK)
+    if (HAL_CAN_GetRxFifoFillLevel(&s_can1Handle, CAN_RX_FIFO0) > 0U)
     {
-        if ((hdr.IDE == CAN_ID_STD) && (hdr.StdId == PROG_CAN_RX_MSG_ID) &&
-            (hdr.DLC == 2U) && (data[0] == 0xFFU))
+        if (HAL_CAN_GetRxMessage(&s_can1Handle, CAN_RX_FIFO0, &hdr, data) == HAL_OK)
         {
-            ProgBootActivate();
+            if ((hdr.IDE == CAN_ID_STD) && (hdr.RTR == CAN_RTR_DATA) &&
+                (hdr.StdId == PROG_CAN_RX_MSG_ID) &&
+                (hdr.DLC == 2U) && (data[0] == 0xFFU))
+            {
+                ProgBootActivate();
+            }
         }
     }
 }
@@ -151,20 +157,26 @@ static void prog_mbrtu_poll_activate(void)
 {
     static uint8_t  pkt[7];
     static uint8_t  cnt = 0U;
+    static uint8_t  ignore_until_idle = 0U;
     static uint32_t last_rx = 0U;
 
     if (__HAL_UART_GET_FLAG(&s_usart2Handle, UART_FLAG_ORE) != RESET)
     {
         __HAL_UART_CLEAR_OREFLAG(&s_usart2Handle);
     }
-    if ((cnt > 0U) && ((HAL_GetTick() - last_rx) >= 4U))
+    if (((cnt > 0U) || (ignore_until_idle != 0U)) && ((HAL_GetTick() - last_rx) >= 4U))
     {
         cnt = 0U;
+        ignore_until_idle = 0U;
     }
     if (__HAL_UART_GET_FLAG(&s_usart2Handle, UART_FLAG_RXNE) != RESET)
     {
         uint8_t b = (uint8_t)(s_usart2Handle.Instance->DR & 0xFFU);
         last_rx = HAL_GetTick();
+        if (ignore_until_idle != 0U)
+        {
+            return;
+        }
         if (cnt < sizeof(pkt))
         {
             pkt[cnt++] = b;
@@ -181,11 +193,16 @@ static void prog_mbrtu_poll_activate(void)
                 {
                     ProgBootActivate();
                 }
+                else
+                {
+                    ignore_until_idle = 1U;
+                }
             }
         }
         else
         {
             cnt = 0U;
+            ignore_until_idle = 1U;
         }
     }
 }

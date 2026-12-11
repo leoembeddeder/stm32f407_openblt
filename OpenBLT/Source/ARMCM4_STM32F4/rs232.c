@@ -41,6 +41,7 @@ void Rs232Init(void)
 
     /* Polling mode only: ensure NVIC UART IRQ remains disabled. */
     HAL_NVIC_DisableIRQ(RS232_USART_IRQn);
+    HAL_NVIC_ClearPendingIRQ(RS232_USART_IRQn);
 }
 
 void Rs232TransmitPacket(blt_int8u *data, blt_int8u len)
@@ -114,7 +115,7 @@ blt_bool Rs232ReceivePacket(blt_int8u *data, blt_int8u *len)
                 return BLT_TRUE;
             }
         }
-        else if (TimerGet() > (xcpCtoRxStartTime + RS232_CTO_RX_PACKET_TIMEOUT_MS))
+        else if ((blt_int32u)(TimerGet() - xcpCtoRxStartTime) >= RS232_CTO_RX_PACKET_TIMEOUT_MS)
         {
             xcpCtoRxInProgress = BLT_FALSE;
         }

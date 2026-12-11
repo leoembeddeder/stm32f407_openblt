@@ -26,14 +26,13 @@ static blt_bool UsbReceiveByte(blt_int8u *data);
 
 void UsbInit(void)
 {
-    uint32_t USBx_BASE = (uint32_t)BLT_USB_OTG_INST;
-
     usbHandle.Instance = BLT_USB_OTG_INST;
     HAL_PCD_MspInit(&usbHandle);
     /* Polling mode only: TinyUSB calls tud_int_handler() from UsbReceivePacket(). */
     HAL_NVIC_DisableIRQ(BLT_USB_OTG_IRQn);
+    HAL_NVIC_ClearPendingIRQ(BLT_USB_OTG_IRQn);
 
-    USBx_DEVICE->DCTL |= USB_OTG_DCTL_SDIS;
+    /* Bypass VBUS sensing before TinyUSB initializes the embedded FS PHY. */
     BLT_USB_OTG_INST->GCCFG |= USB_OTG_GCCFG_NOVBUSSENS;
     BLT_USB_OTG_INST->GCCFG &= ~(USB_OTG_GCCFG_VBUSBSEN | USB_OTG_GCCFG_VBUSASEN);
 
