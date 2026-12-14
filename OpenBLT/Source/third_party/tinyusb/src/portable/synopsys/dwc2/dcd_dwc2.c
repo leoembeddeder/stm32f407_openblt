@@ -507,12 +507,16 @@ bool dcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
 void dcd_int_enable(uint8_t rhport) {
 #if CFG_TUSB_POLLING_ENABLED == 0  
   dwc2_dcd_int_enable(rhport);
+#else
+  (void)rhport;
 #endif
 }
 
 void dcd_int_disable(uint8_t rhport) {
 #if CFG_TUSB_POLLING_ENABLED == 0  
   dwc2_dcd_int_disable(rhport);
+#else
+  (void)rhport;
 #endif
 }
 
