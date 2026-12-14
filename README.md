@@ -31,16 +31,19 @@ Vector table checksum (`BOOT_FLASH_VECTOR_TABLE_CS_OFFSET`) is located at offset
 
 ## Building & Flashing in Keil MDK-ARM
 
-- Both targets (`openblt_boot` and `openblt_prog`) are configured for **Keil MDK-ARM Arm Compiler 6 (`AC6`, `-Os`, `-std=gnu99`, legacy `armasm` for `.s` startup files)**.
+`Boot` and `Prog` are separated into **two independent Keil MDK-ARM Arm Compiler 6 (`AC6`) projects** (so Keil never cross-compiles bootloader and application sources together):
 
-1. Open `MDK-ARM/stm32f407.uvprojx`.
-2. Select target **`openblt_boot`**, build (`F7`), and flash to `0x08000000` via ST-Link / J-Link.
-3. Select target **`openblt_prog`** and build (`F7`). The post-build `fromelf --m32` step outputs `MDK-ARM/openblt_prog/openblt_prog.srec`.
-4. Open **`MicroBoot.exe`** -> click **Settings**:
+- **Bootloader project:** `Boot/MDK-ARM/openblt_boot.uvprojx`
+- **User Application project:** `Prog/MDK-ARM/openblt_prog.uvprojx`
+- **Optional Multi-Project Workspace (opens both):** `stm32f407_openblt.uvmpw`
+
+1. Open `Boot/MDK-ARM/openblt_boot.uvprojx` (or `stm32f407_openblt.uvmpw`), build (`F7`), and flash **`openblt_boot`** to `0x08000000` via ST-Link / J-Link.
+2. Open `Prog/MDK-ARM/openblt_prog.uvprojx` and build (`F7`). The post-build `fromelf --m32` step outputs `Prog/MDK-ARM/openblt_prog/openblt_prog.srec`.
+3. Open **`MicroBoot.exe`** -> click **Settings**:
    - **XCP on CAN (PCAN)**: `500000 bps`, `TX ID = 0x667` (host->target), `RX ID = 0x7E1` (target->host), Extended `OFF`
    - **XCP on RS232**: `USART1` COM port, `57600 bps`
    - **XCP on Modbus RTU**: `USART2` RS485 COM port, `57600 bps`, `8E1`, Node ID `1`
    - **XCP on USB**: OpenBLT USB (`PB14`/`PB15`)
-5. Select `openblt_prog.srec` in **MicroBoot** to perform an OTA firmware upgrade:
+4. Select `Prog/MDK-ARM/openblt_prog/openblt_prog.srec` in **MicroBoot** to perform an OTA firmware upgrade:
    - `openblt_prog` supports live XCP `CONNECT` reactivation while running on **CAN1**, **USART1 RS232**, and **USART2 Modbus RTU**.
    - For **USB-only** sessions, reset the board while **MicroBoot** is trying to connect so the bootloader catches the request during the 2.5 s startup backdoor window.
